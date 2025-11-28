@@ -1,0 +1,64 @@
+<!-- frontend/login.html -->
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Login</title>
+  <script src="config.js"></script>
+</head>
+<body>
+  <h1>Login</h1>
+
+  <form id="loginForm">
+    <div>
+      <label>Mobile:</label>
+      <input type="text" name="mobile" required>
+    </div>
+
+    <div>
+      <label>Password:</label>
+      <input type="password" name="password" required>
+    </div>
+
+    <button type="submit">Login</button>
+  </form>
+
+  <p>No account yet? <a href="register.html">Register</a></p>
+
+  <script>
+    const loginForm = document.getElementById("loginForm");
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const mobile = loginForm.mobile.value;
+      const password = loginForm.password.value;
+
+      try {
+        const res = await fetch(API_BASE + "/api/auth/login", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ mobile, password })
+        });
+
+        const data = await res.json();
+        console.log(data);
+
+        if (res.ok && !data.error) {
+          // Save token + user
+          saveAuth(data.token, data.user);
+          alert("Login success");
+          window.location.href = "users.html";
+        } else {
+          alert("Login failed: " + (data.error || "Unknown"));
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Network error");
+      }
+    });
+  </script>
+</body>
+</html>

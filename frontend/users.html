@@ -1,0 +1,66 @@
+<!-- frontend/users.html -->
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Users</title>
+  <script src="config.js"></script>
+</head>
+<body onload="loadUsers()">
+  <h1>Users</h1>
+
+  <p id="welcome"></p>
+
+  <button onclick="logout()">Logout</button>
+
+  <h2>All Users</h2>
+  <ul id="userList"></ul>
+
+  <script>
+    function logout() {
+      localStorage.removeItem("token");
+      localStorage.removeItem("currentUser");
+      localStorage.removeItem("chatUser");
+      window.location.href = "login.html";
+    }
+
+    async function loadUsers() {
+      requireLogin();
+      const user = getCurrentUser();
+      document.getElementById("welcome").textContent =
+        "Logged in as: " + (user ? user.name : "");
+
+      try {
+        const res = await fetch(API_BASE + "/api/users", {
+          headers: {
+            "Authorization": "Bearer " + getToken()
+          }
+        });
+
+        const users = await res.json();
+        console.log(users);
+
+        const list = document.getElementById("userList");
+        list.innerHTML = "";
+
+        users.forEach(u => {
+          const li = document.createElement("li");
+          li.textContent = u.name + " (online: " + (u.online ? "yes" : "no") + ")";
+          li.style.cursor = "pointer";
+
+          li.onclick = () => {
+            // Save selected chat user
+            localStorage.setItem("chatUser", JSON.stringify(u));
+            window.location.href = "chat.html";
+          };
+
+          list.appendChild(li);
+        });
+      } catch (err) {
+        console.error(err);
+        alert("Error loading users");
+      }
+    }
+  </script>
+</body>
+</html>

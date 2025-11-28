@@ -1,0 +1,146 @@
+<!-- frontend/chat.html -->
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Chat</title>
+  <script src="config.js"></script>
+  <!-- Socket.io client from CDN -->
+       <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+
+</head>
+<body>
+  <h1>Chat</h1>
+  <p><a href="users.html">Back to users list</a></p>
+
+  <p id="chatWith"></p>
+  <p id="socketStatus" style="color: green; font-size: 12px;"></p>
+
+  <div id="messages"
+       style="border:1px solid #000; height:300px; overflow-y:auto; padding:5px;"></div>
+
+  <form id="msgForm">
+    <input type="text" id="msgInput" placeholder="Type a message..." required>
+    <button type="submit">Send</button>
+  </form>
+
+  <script>
+    // --------- BASIC SETUP (USER + IDs) ----------
+    const currentUser = getCurrentUser(); // from config.js (must exist)
+    const chatUser = JSON.parse(localStorage.getItem("chatUser") || "null");
+
+    if (!currentUser || !chatUser) {
+      alert("Missing chat user or not logged in");
+      window.location.href = "users.html";
+    }
+
+    // Always convert IDs to string (ObjectId vs string)
+    const myId    = String(currentUser.id || currentUser._id);
+    const otherId = String(chatUser._id || chatUser.id);
+
+    console.log("My ID:", myId, "Other ID:", otherId);
+
+    document.getElementById("chatWith").textContent =
+      "Chatting with: " + chatUser.name;
+
+    const statusEl = document.getElementById("socketStatus");
+    const messagesDiv = document.getElementById("messages");
+    const msgForm = document.getElementById("msgForm");
+    const msgInput = document.getElementById("msgInput");
+
+    function addMessage(text, isMine) {
+      const p = document.createElement("p");
+      p.textContent = text;
+      if (isMine) p.style.textAlign = "right";
+      messagesDiv.appendChild(p);
+      messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    }
+
+    // ---------- 1) LOAD HISTORY VIA HTTP ----------
+    async function loadHistory() {
+      try {
+        // NOTE: API_BASE should be "http://localhost:5000"
+        const res = await fetch(API_BASE + "/api/messages/" + otherId, {
+          headers: {
+            "Authorization": "Bearer " + getToken()
+          }
+        });
+        const msgs = await res.json();
+        console.log("History:", msgs);
+
+        msgs.forEach(m => {
+          const from = String(m.sender);
+          const body = m.message;
+          const isMine = from === myId;
+          addMessage(body, isMine);
+        });
+      } catch (err) {
+        console.error("History error:", err);
+        alert("Could not load history");
+      }
+    }
+
+    loadHistory();
+
+    // ---------- 2) SOCKET.IO CONNECTION ----------
+    // IMPORTANT: connect directly to backend host, NOT API_BASE (in case it has /api)
+    const SOCKET_URL = "http://localhost:5000";
+    const socket = io(SOCKET_URL);
+
+    statusEl.textContent = "Socket: connecting to " + SOCKET_URL + "...";
+
+    socket.on("connect", () => {
+      console.log("Socket connected", socket.id);
+      statusEl.textContent = "Socket: connected ✔";
+
+      // Tell backend which user this socket belongs to
+      socket.emit("registerUser", myId);
+    });
+
+    socket.on("disconnect", () => {
+      console.log("Socket disconnected");
+      statusEl.textContent = "Socket: disconnected ✖";
+    });
+
+    // ---------- 3) RECEIVE MESSAGES ----------
+    socket.on("receiveMessage", (msg) => {
+      console.log("receiveMessage:", msg);
+
+      const from = String(msg.sender);
+      const to   = String(msg.receiver);
+      const body = msg.message;
+
+      const isBetween =
+        (from === myId && to === otherId) ||
+        (from === otherId && to === myId);
+
+      if (!isBetween) return;
+
+      const isMine = from === myId;
+      addMessage(body, isMine);
+    });
+
+    // ---------- 4) SEND MESSAGE ----------
+    msgForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = msgInput.value.trim();
+      if (!text) return;
+
+      const payload = {
+        from: myId,
+        to: otherId,
+        text
+      };
+
+      console.log("sendMessage payload:", payload);
+
+      // Send via socket.io; server saves to Mongo and broadcasts
+      socket.emit("sendMessage", payload);
+
+      // Show immediately for sender
+      addMessage(text, true);
+      msgInput.value = "";
+    });
+  </script>
+</body>
+</html>
